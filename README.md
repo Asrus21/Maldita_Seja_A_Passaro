@@ -14,7 +14,10 @@ A especificação completa está em [`ESPECIFICACAO_APP_RENOMEAR_NFS.md`](ESPECI
 
 ## Baixar o `.exe`
 
-O `.exe` é gerado pelo GitHub Actions (você não precisa compilar nada):
+O `.exe` é gerado pelo GitHub Actions (você não precisa compilar nada).
+
+**Download direto (versão mais recente):**
+<https://github.com/Asrus21/Maldita_Seja_A_Passaro/releases/latest/download/RenomeadorNFs-portable.exe>
 
 - **Releases** (recomendado): abra a aba **Releases** do repositório e baixe `RenomeadorNFs-portable-<versão>.exe`.
 - **Actions**: em **Actions → Build Windows (portable)**, abra a execução mais recente e baixe o artefato
@@ -82,7 +85,8 @@ texto puro e nunca em log. As configurações ficam em `%APPDATA%\Renomeador de 
 
 ## Gerar uma nova versão do `.exe`
 
-- **Manual:** aba **Actions → Build Windows (portable) → Run workflow**. O `.exe` fica nos artefatos da execução.
+- **Manual:** aba **Actions → Build Windows (portable) → Run workflow**. O `.exe` fica nos artefatos da execução
+  e é publicado na Release `v<versão do package.json>` (atualizada se já existir).
 - **Release:** altere `version` no `package.json`, faça commit e crie uma tag `v<versão>`:
 
   ```bash
