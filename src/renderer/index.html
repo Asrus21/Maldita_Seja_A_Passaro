@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'" />
+  <title>Renomeador de NFs</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header>
+    <h1>Renomeador de NFs</h1>
+    <span class="sub">DACTE · canhoto de NF-e · ordens de coleta</span>
+    <button id="btnConfig" class="ghost" title="Configurações">⚙ Configurações</button>
+  </header>
+
+  <div id="retomada" class="banner hidden">
+    <span id="retomadaTxt"></span>
+    <button id="btnRetomar">Retomar</button>
+    <button id="btnDescartar" class="ghost">Descartar</button>
+  </div>
+
+  <main>
+    <section id="telaEntrada">
+      <div id="drop" class="drop">
+        <div class="drop-icone">⬇</div>
+        <p><strong>Arraste aqui</strong> arquivos .zip, várias imagens ou pastas</p>
+        <p class="muted">JPG, JPEG, PNG, TIF, TIFF, BMP, WEBP — pode misturar tudo no mesmo lote</p>
+        <div class="botoes">
+          <button id="addZips">Adicionar zips</button>
+          <button id="addImagens">Adicionar imagens</button>
+          <button id="addPasta">Adicionar pasta</button>
+        </div>
+      </div>
+      <div class="lote">
+        <div class="lote-cab">
+          <h2>Lote</h2>
+          <span id="resumo" class="muted">Nenhum arquivo adicionado.</span>
+          <button id="btnLimpar" class="ghost" disabled>Limpar</button>
+        </div>
+        <ul id="listaEntradas"></ul>
+        <div id="errosEntrada" class="erro hidden"></div>
+        <div class="acoes">
+          <button id="btnProcessar" class="primario" disabled>Processar</button>
+        </div>
+      </div>
+    </section>
+
+    <section id="telaProgresso" class="hidden">
+      <h2 id="faseTxt">Processando…</h2>
+      <div class="barra"><div id="barra"></div></div>
+      <p id="progTxt" class="muted"></p>
+      <div class="contadores">
+        <div><span id="cConcluidas">0</span><label>concluídas</label></div>
+        <div><span id="cOcr">0</span><label>lidas pelo OCR</label></div>
+        <div><span id="cClaude">0</span><label>enviadas ao Claude</label></div>
+        <div><span id="cRevisar">0</span><label>em REVISAR</label></div>
+        <div><span id="cCusto">US$ 0,00</span><label>custo Claude (estim.)</label></div>
+      </div>
+      <p id="msgTxt" class="muted"></p>
+      <button id="btnCancelar" class="perigo">Cancelar</button>
+    </section>
+
+    <section id="telaRevisao" class="hidden">
+      <div class="rev-cab">
+        <div>
+          <h2 id="revTitulo">Concluído</h2>
+          <p id="revResumo" class="muted"></p>
+          <p id="revZip" class="zip"></p>
+        </div>
+        <div class="botoes">
+          <button id="btnAbrir">Abrir pasta</button>
+          <button id="btnSalvarComo">Salvar como…</button>
+          <button id="btnNovo" class="ghost">Novo lote</button>
+        </div>
+      </div>
+      <div id="avisos" class="aviso hidden"></div>
+      <div class="filtros">
+        <label><input type="radio" name="filtro" value="todos" checked /> Todos</label>
+        <label><input type="radio" name="filtro" value="REVISAR" /> REVISAR</label>
+        <label><input type="radio" name="filtro" value="MEDIA" /> MÉDIA</label>
+        <label><input type="radio" name="filtro" value="ALTA" /> ALTA</label>
+        <span class="esp"></span>
+        <button id="btnAplicar" class="primario">Aplicar correções e gerar zip</button>
+      </div>
+      <div class="tabela-wrap">
+        <table>
+          <thead>
+            <tr><th></th><th>Arquivo original</th><th>Nº da NF</th><th>Novo nome</th><th>Fonte</th><th>Confiança</th><th>Observações</th></tr>
+          </thead>
+          <tbody id="tbody"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <dialog id="dlgConfig">
+    <form method="dialog" id="formConfig">
+      <h2>Configurações</h2>
+      <fieldset>
+        <legend>Leitura com Claude (reserva)</legend>
+        <label class="linha"><input type="checkbox" id="cfUsarClaude" /> Usar o Claude quando o OCR local não conseguir validar</label>
+        <label>Chave da API Anthropic
+          <input type="password" id="cfChave" autocomplete="off" placeholder="sk-ant-…" />
+        </label>
+        <p class="muted" id="cfChaveStatus"></p>
+        <label class="linha"><input type="checkbox" id="cfRemoverChave" /> Remover a chave salva</label>
+        <label>Modelo
+          <select id="cfModelo">
+            <option value="claude-sonnet-5-5">Claude Sonnet 5.5 (padrão — equilíbrio)</option>
+            <option value="claude-haiku-5-5">Claude Haiku 5.5 (mais barato)</option>
+            <option value="claude-opus-5-5">Claude Opus 5.5 (scans muito ruins)</option>
+          </select>
+        </label>
+        <div class="grade">
+          <label>Limite de imagens por lote<input type="number" id="cfLimite" min="0" max="5000" /></label>
+          <label>Requisições simultâneas<input type="number" id="cfConcClaude" min="1" max="8" /></label>
+        </div>
+        <label class="linha"><input type="checkbox" id="cfMedia" /> Também enviar resultados de confiança MÉDIA (ordens de coleta, só canhoto)</label>
+        <p class="aviso-priv">⚠ Privacidade: com o Claude ativado, as imagens que o OCR não resolveu são enviadas à API da Anthropic. Elas contêm dados pessoais (nomes, CPF, endereços).</p>
+      </fieldset>
+      <fieldset>
+        <legend>Processamento e saída</legend>
+        <label>Workers de OCR em paralelo<input type="number" id="cfWorkers" min="1" max="16" /></label>
+        <label>Pasta de destino
+          <span class="linha"><input type="text" id="cfDestino" readonly /><button type="button" id="cfEscolherDestino">Escolher…</button></span>
+        </label>
+        <label class="linha"><input type="checkbox" id="cfRevisar" /> Colocar imagens sem número na subpasta <code>_revisar/</code></label>
+        <label class="linha"><input type="checkbox" id="cfPorEntrada" /> Gerar também um zip por zip de entrada</label>
+        <label class="linha"><input type="checkbox" id="cfCsv" /> Incluir <code>conferencia.csv</code> além do .xlsx</label>
+        <p class="muted">Duplicatas: sempre com sufixo <code>_2</code>, <code>_3</code>… (nunca sobrescreve).</p>
+        <p class="muted" id="cfPasta"></p>
+      </fieldset>
+      <p id="cfErro" class="erro hidden"></p>
+      <div class="acoes">
+        <button value="cancel" class="ghost" formnovalidate>Cancelar</button>
+        <button id="cfSalvar" value="default" class="primario">Salvar</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="dlgImagem">
+    <div class="img-cab"><span id="imgTitulo"></span><button id="imgFechar" class="ghost">✕</button></div>
+    <img id="imgGrande" alt="" />
+  </dialog>
+
+  <script src="renderer.js"></script>
+</body>
+</html>
