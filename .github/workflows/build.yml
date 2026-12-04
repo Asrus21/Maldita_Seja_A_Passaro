@@ -1,0 +1,61 @@
+name: Build Windows (portable)
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Instalar dependências
+        run: npm ci
+
+      - name: Auditoria de dependências (apenas aviso)
+        run: npm audit --omit=dev --audit-level=high
+        continue-on-error: true
+
+      - name: Testes
+        run: npm test
+
+      - name: Checagem de tipos
+        run: npm run typecheck
+
+      - name: Build
+        run: npm run build
+
+      - name: Empacotar .exe portable
+        run: npx electron-builder --win portable --publish never
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+
+      - name: Listar saída
+        shell: pwsh
+        run: Get-ChildItem release -Filter *.exe | Format-Table Name, Length
+
+      - name: Enviar artefato
+        uses: actions/upload-artifact@v4
+        with:
+          name: RenomeadorNFs-portable
+          path: release/RenomeadorNFs-portable-*.exe
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Criar Release (tags v*)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: release/RenomeadorNFs-portable-*.exe
+          generate_release_notes: true

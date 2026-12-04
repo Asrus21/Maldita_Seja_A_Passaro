@@ -1,0 +1,42 @@
+appId: br.com.renomeadornfs.app
+productName: Renomeador de NFs
+artifactName: RenomeadorNFs-portable-${version}.${ext}
+directories:
+  output: release
+  buildResources: build
+files:
+  - dist/**/*
+  - package.json
+  - "!**/*.map"
+  - "!node_modules/@tesseract.js-data/**"
+extraResources:
+  - from: resources/tessdata
+    to: tessdata
+    filter: ["*.traineddata.gz"]
+asar: true
+# OCR (worker_threads + WebAssembly) e sharp (binário nativo) precisam ficar fora do asar.
+asarUnpack:
+  - node_modules/sharp/**
+  - node_modules/@img/**
+  - node_modules/tesseract.js/**
+  - node_modules/tesseract.js-core/**
+  - node_modules/bmp-js/**
+  - node_modules/idb-keyval/**
+  - node_modules/is-url/**
+  - node_modules/node-fetch/**
+  - node_modules/whatwg-url/**
+  - node_modules/tr46/**
+  - node_modules/webidl-conversions/**
+  - node_modules/regenerator-runtime/**
+  - node_modules/wasm-feature-detect/**
+  - node_modules/zlibjs/**
+win:
+  target:
+    - target: portable
+      arch: [x64]
+portable:
+  artifactName: RenomeadorNFs-portable-${version}.${ext}
+linux:
+  target: dir
+npmRebuild: false
+publish: null

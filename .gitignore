@@ -1,0 +1,23 @@
+node_modules/
+dist/
+release/
+out/
+*.log
+.DS_Store
+Thumbs.db
+
+# Dados reais NUNCA vão para o repositório (contêm dados pessoais)
+tests/fixtures/real/
+tests/fixtures/sinteticas/
+*.jpg
+*.jpeg
+*.png
+*.tif
+*.tiff
+*.bmp
+*.webp
+*.zip
+*.xlsx
+*.csv
+checkpoint.json
+.env
