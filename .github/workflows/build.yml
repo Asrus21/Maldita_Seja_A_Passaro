@@ -2,8 +2,13 @@ name: Build Windows (portable)
 
 on:
   push:
-    tags: ['v*']
+    tags: ['v*', '[0-9]*']
   workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Tag da Release onde publicar o .exe (vazio = versão do package.json, ex.: 1.0.0)'
+        required: false
+        default: ''
 
 permissions:
   contents: write
@@ -59,12 +64,14 @@ jobs:
         run: |
           $v = node -p "require('./package.json').version"
           "versao=$v" >> $env:GITHUB_OUTPUT
-          if ($env:GITHUB_REF -like 'refs/tags/v*') { $tag = $env:GITHUB_REF_NAME } else { $tag = "v$v" }
+          if ($env:GITHUB_REF -like 'refs/tags/*') { $tag = $env:GITHUB_REF_NAME }
+          elseif ('${{ inputs.tag }}') { $tag = '${{ inputs.tag }}' }
+          else { $tag = $v }
           "tag=$tag" >> $env:GITHUB_OUTPUT
           # cópia com nome fixo: permite o link permanente releases/latest/download/RenomeadorNFs-portable.exe
           Copy-Item "release/RenomeadorNFs-portable-$v.exe" "release/RenomeadorNFs-portable.exe"
 
-      - name: Publicar Release (tags v* e execução manual)
+      - name: Publicar Release (tags e execução manual)
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.rel.outputs.tag }}
