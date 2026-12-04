@@ -14,7 +14,10 @@ A especificação completa está em [`ESPECIFICACAO_APP_RENOMEAR_NFS.md`](ESPECI
 
 ## Baixar o `.exe`
 
-O `.exe` é gerado pelo GitHub Actions (você não precisa compilar nada):
+O `.exe` é gerado pelo GitHub Actions (você não precisa compilar nada).
+
+**Download direto (versão mais recente):**
+<https://github.com/Asrus21/Maldita_Seja_A_Passaro/releases/latest/download/RenomeadorNFs-portable.exe>
 
 - **Releases** (recomendado): abra a aba **Releases** do repositório e baixe `RenomeadorNFs-portable-<versão>.exe`.
 - **Actions**: em **Actions → Build Windows (portable)**, abra a execução mais recente e baixe o artefato
@@ -82,11 +85,12 @@ texto puro e nunca em log. As configurações ficam em `%APPDATA%\Renomeador de 
 
 ## Gerar uma nova versão do `.exe`
 
-- **Manual:** aba **Actions → Build Windows (portable) → Run workflow**. O `.exe` fica nos artefatos da execução.
-- **Release:** altere `version` no `package.json`, faça commit e crie uma tag `v<versão>`:
+- **Manual:** aba **Actions → Build Windows (portable) → Run workflow**. O `.exe` fica nos artefatos da execução
+  e é publicado na Release `<versão do package.json>` (ex.: `1.0.0`; atualizada se já existir).
+- **Release:** altere `version` no `package.json`, faça commit e crie uma tag com a versão (`1.0.1` ou `v1.0.1`):
 
   ```bash
-  git tag v1.0.1 && git push origin v1.0.1
+  git tag 1.0.1 && git push origin 1.0.1
   ```
 
   O workflow compila no `windows-latest`, roda os testes e publica o `.exe` em **Releases**.
