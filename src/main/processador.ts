@@ -4,7 +4,7 @@ import { combinarComClaude, decidir, precisaClaude } from '../core/confianca';
 import { lerTexto, mesclarLeituras } from '../core/extrair';
 import type { LeituraOCR, Resultado } from '../core/tipos';
 import type { Conclusao, Config, ItemProcessado, Linha, Progresso, Retomada } from '../shared/ipc';
-import { custoEstimadoPorImagem, ErroClaude, LeitorClaude } from './claude';
+import { criarLeitor, custoEstimadoPorImagem, ErroIA, type LeitorIA } from './ia';
 import { prepararEntradas } from './entrada';
 import { limitador } from './limitador';
 import { MotorOCR, type ResultadoOCR } from './ocr';
@@ -230,8 +230,16 @@ export class Processador {
 
   private async lerTudo(cfg: Config) {
     const apiKey = cfg.usarClaude ? this.ctx.chaveApi() : null;
-    let leitor: LeitorClaude | null = apiKey ? new LeitorClaude(apiKey, cfg.modelo) : null;
-    if (cfg.usarClaude && !apiKey) this.avisos.push('Claude ativado, mas sem chave da API: usando só o OCR local.');
+    let leitor: LeitorIA | null = null;
+    if (apiKey) {
+      try {
+        leitor = criarLeitor({ provedor: cfg.provedor, chave: apiKey, modelo: cfg.modelo, urlPersonalizada: cfg.urlPersonalizada });
+      } catch (e) {
+        this.avisos.push(`${(e as Error).message} Usando só o OCR local.`);
+      }
+    }
+    if (cfg.usarClaude && !apiKey) this.avisos.push('IA ativada, mas sem chave da API do provedor escolhido: usando só o OCR local.');
+    const rotulo = leitor?.rotulo ?? 'IA';
     let enviados = this.itens.filter((i) => i.enviadoClaude).length;
     let avisouLimite = false;
     const limClaude = limitador(cfg.concorrenciaClaude);
@@ -240,7 +248,7 @@ export class Processador {
     const enviarClaude = (item: ItemProcessado) => {
       if (!leitor || this.cancelado) return;
       if (enviados >= cfg.limiteClaude) {
-        if (!avisouLimite) this.avisos.push(`Limite de ${cfg.limiteClaude} envios ao Claude atingido; o restante ficou só com o OCR.`);
+        if (!avisouLimite) this.avisos.push(`Limite de ${cfg.limiteClaude} envios à IA (${rotulo}) atingido; o restante ficou só com o OCR.`);
         avisouLimite = true;
         return;
       }
@@ -254,14 +262,14 @@ export class Processador {
             const jpeg = await imagemParaClaude(item.caminho);
             const { resposta, custo } = await leitor.ler(jpeg, this.abort.signal);
             this.custo += custo;
-            item.resultado = combinarComClaude(item.leitura!, item.resultado!, resposta);
+            item.resultado = combinarComClaude(item.leitura!, item.resultado!, resposta, leitor.fonte, leitor.rotulo);
             item.enviadoClaude = true;
             item.pendenteClaude = false;
           } catch (e) {
-            const err = e instanceof ErroClaude ? e : new ErroClaude((e as Error).message, 'outro');
+            const err = e instanceof ErroIA ? e : new ErroIA((e as Error).message, 'outro');
             if (this.cancelado) return;
             item.pendenteClaude = false;
-            item.resultado!.observacoes.push(`Claude: ${err.message}`);
+            item.resultado!.observacoes.push(`${rotulo}: ${err.message}`);
             if (err.tipo !== 'outro' && leitor) {
               leitor = null;
               this.avisos.push(`${err.message} O restante do lote ficou só com o OCR local.`);
@@ -313,11 +321,11 @@ export class Processador {
     }
     if (tarefasClaude.length) {
       this.fase = 'claude';
-      this.mensagem = 'Aguardando leituras do Claude…';
+      this.mensagem = `Aguardando leituras da IA (${rotulo})…`;
       this.emitir(true);
     }
     await Promise.all(tarefasClaude);
-    for (const i of this.itens) if (i.pendenteClaude) { i.pendenteClaude = false; i.resultado?.observacoes.push('Claude: não enviado (cancelado)'); }
+    for (const i of this.itens) if (i.pendenteClaude) { i.pendenteClaude = false; i.resultado?.observacoes.push(`${rotulo}: não enviado (cancelado)`); }
     this.salvarCheckpoint(true);
   }
 
@@ -363,6 +371,7 @@ export class Processador {
   }
 
   estimativaCusto(n: number): number {
-    return n * custoEstimadoPorImagem(this.ctx.config().modelo);
+    const c = this.ctx.config();
+    return n * (custoEstimadoPorImagem(c.provedor, c.modelo) ?? 0);
   }
 }

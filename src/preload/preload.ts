@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer, webUtils } from 'electron';
-import type { Api, Conclusao, Progresso } from '../shared/ipc';
+import type { Api, Conclusao, EstadoAtualizacao, Progresso } from '../shared/ipc';
 
 const api: Api = {
   selecionar: (tipo) => ipcRenderer.invoke('selecionar', tipo),
@@ -10,6 +10,14 @@ const api: Api = {
   obterConfig: () => ipcRenderer.invoke('obterConfig'),
   salvarConfig: (c, chave) => ipcRenderer.invoke('salvarConfig', c, chave),
   miniatura: (id, t) => ipcRenderer.invoke('miniatura', id, t),
+  imagemOriginal: (id) => ipcRenderer.invoke('imagemOriginal', id),
+  verificarAtualizacao: (manual) => ipcRenderer.invoke('verificarAtualizacao', manual),
+  baixarAtualizacao: () => ipcRenderer.invoke('baixarAtualizacao'),
+  instalarAtualizacao: () => ipcRenderer.invoke('instalarAtualizacao'),
+  aoAtualizacao: (cb) => {
+    ipcRenderer.removeAllListeners('atualizacao');
+    ipcRenderer.on('atualizacao', (_e, s: EstadoAtualizacao) => cb(s));
+  },
   aplicarEdicoes: (e) => ipcRenderer.invoke('aplicarEdicoes', e),
   abrirPasta: (p) => ipcRenderer.invoke('abrirPasta', p),
   salvarComo: (p) => ipcRenderer.invoke('salvarComo', p),

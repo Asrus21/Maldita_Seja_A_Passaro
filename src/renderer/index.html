@@ -4,14 +4,30 @@
   <meta charset="utf-8" />
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'" />
   <title>Renomeador de NFs</title>
+  <script src="tema.js"></script>
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
   <header>
     <h1>Renomeador de NFs</h1>
     <span class="sub">DACTE · canhoto de NF-e · ordens de coleta</span>
+    <button id="btnTema" class="ghost" title="Alternar tema (claro / escuro / sistema)"><span id="temaIcone">◐</span> <span id="temaTxt">Sistema</span></button>
     <button id="btnConfig" class="ghost" title="Configurações">⚙ Configurações</button>
   </header>
+
+  <div id="atualiz" class="banner info hidden" role="status">
+    <span id="atualizTxt"></span>
+    <div id="atualizBarra" class="barra mini hidden"><div></div></div>
+    <button id="atualizNovidades" class="ghost hidden">Novidades</button>
+    <button id="atualizBaixar" class="primario hidden">Baixar</button>
+    <button id="atualizInstalar" class="primario hidden">Instalar e reiniciar</button>
+    <button id="atualizFechar" class="ghost" title="Fechar">✕</button>
+  </div>
+  <dialog id="dlgNovidades">
+    <h2 id="novTitulo">Novidades</h2>
+    <pre id="novTexto"></pre>
+    <div class="acoes"><button id="novFechar" class="ghost">Fechar</button></div>
+  </dialog>
 
   <div id="retomada" class="banner hidden">
     <span id="retomadaTxt"></span>
@@ -52,9 +68,9 @@
       <div class="contadores">
         <div><span id="cConcluidas">0</span><label>concluídas</label></div>
         <div><span id="cOcr">0</span><label>lidas pelo OCR</label></div>
-        <div><span id="cClaude">0</span><label>enviadas ao Claude</label></div>
+        <div><span id="cClaude">0</span><label>enviadas à IA</label></div>
         <div><span id="cRevisar">0</span><label>em REVISAR</label></div>
-        <div><span id="cCusto">US$ 0,00</span><label>custo Claude (estim.)</label></div>
+        <div><span id="cCusto">US$ 0,00</span><label id="lblCusto">custo IA (estim.)</label></div>
       </div>
       <p id="msgTxt" class="muted"></p>
       <button id="btnCancelar" class="perigo">Cancelar</button>
@@ -97,26 +113,30 @@
     <form method="dialog" id="formConfig">
       <h2>Configurações</h2>
       <fieldset>
-        <legend>Leitura com Claude (reserva)</legend>
-        <label class="linha"><input type="checkbox" id="cfUsarClaude" /> Usar o Claude quando o OCR local não conseguir validar</label>
-        <label>Chave da API Anthropic
-          <input type="password" id="cfChave" autocomplete="off" placeholder="sk-ant-…" />
+        <legend>Leitura com IA (reserva)</legend>
+        <label class="linha"><input type="checkbox" id="cfUsarClaude" /> Usar IA quando o OCR local não conseguir validar</label>
+        <label>Provedor de IA
+          <select id="cfProvedor"></select>
+        </label>
+        <p class="muted" id="cfProvedorDica"></p>
+        <label id="cfUrlLinha" class="hidden">URL base da API (compatível com OpenAI)
+          <input type="text" id="cfUrl" placeholder="https://api.exemplo.com/v1" spellcheck="false" />
+        </label>
+        <label><span id="cfChaveRotulo">Chave da API</span>
+          <input type="password" id="cfChave" autocomplete="off" spellcheck="false" />
         </label>
         <p class="muted" id="cfChaveStatus"></p>
-        <label class="linha"><input type="checkbox" id="cfRemoverChave" /> Remover a chave salva</label>
+        <label class="linha"><input type="checkbox" id="cfRemoverChave" /> Remover a chave salva deste provedor</label>
         <label>Modelo
-          <select id="cfModelo">
-            <option value="claude-sonnet-5-5">Claude Sonnet 5.5 (padrão — equilíbrio)</option>
-            <option value="claude-haiku-5-5">Claude Haiku 5.5 (mais barato)</option>
-            <option value="claude-opus-5-5">Claude Opus 5.5 (scans muito ruins)</option>
-          </select>
+          <input type="text" id="cfModelo" list="cfModelos" spellcheck="false" />
+          <datalist id="cfModelos"></datalist>
         </label>
         <div class="grade">
           <label>Limite de imagens por lote<input type="number" id="cfLimite" min="0" max="5000" /></label>
           <label>Requisições simultâneas<input type="number" id="cfConcClaude" min="1" max="8" /></label>
         </div>
         <label class="linha"><input type="checkbox" id="cfMedia" /> Também enviar resultados de confiança MÉDIA (ordens de coleta, só canhoto)</label>
-        <p class="aviso-priv">⚠ Privacidade: com o Claude ativado, as imagens que o OCR não resolveu são enviadas à API da Anthropic. Elas contêm dados pessoais (nomes, CPF, endereços).</p>
+        <p class="aviso-priv" id="cfPrivacidade"></p>
       </fieldset>
       <fieldset>
         <legend>Processamento e saída</legend>
@@ -130,6 +150,11 @@
         <p class="muted">Duplicatas: sempre com sufixo <code>_2</code>, <code>_3</code>… (nunca sobrescreve).</p>
         <p class="muted" id="cfPasta"></p>
       </fieldset>
+      <fieldset>
+        <legend>Atualizações</legend>
+        <label class="linha"><input type="checkbox" id="cfAtualizacoes" /> Procurar atualizações automaticamente ao abrir o app</label>
+        <span class="linha"><button type="button" id="cfVerificarAgora">Verificar agora</button><span class="muted" id="cfVersao"></span></span>
+      </fieldset>
       <p id="cfErro" class="erro hidden"></p>
       <div class="acoes">
         <button value="cancel" class="ghost" formnovalidate>Cancelar</button>
@@ -139,8 +164,20 @@
   </dialog>
 
   <dialog id="dlgImagem">
-    <div class="img-cab"><span id="imgTitulo"></span><button id="imgFechar" class="ghost">✕</button></div>
-    <img id="imgGrande" alt="" />
+    <div class="img-cab">
+      <span id="imgTitulo"></span>
+      <div class="img-ferr">
+        <button id="imgMenos" class="ghost" title="Diminuir zoom (−)">−</button>
+        <span id="imgZoom">100%</span>
+        <button id="imgMais" class="ghost" title="Aumentar zoom (+)">+</button>
+        <button id="imgAjustar" class="ghost" title="Ajustar à janela (0)">Ajustar</button>
+        <button id="imgReal" class="ghost" title="Tamanho real (1)">100%</button>
+        <button id="imgGirar" class="ghost" title="Girar 90° (R)">↻</button>
+        <button id="imgFechar" class="ghost" title="Fechar (Esc)">✕</button>
+      </div>
+    </div>
+    <div id="imgVisor" class="img-visor"><img id="imgGrande" alt="" draggable="false" /><span id="imgCarregando" class="muted">Carregando imagem original…</span></div>
+    <p class="muted img-dica">Roda do mouse: zoom no ponto · arrastar: mover · duplo clique: alternar ajustar/100% · <span id="imgDim"></span></p>
   </dialog>
 
   <script src="renderer.js"></script>

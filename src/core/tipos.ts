@@ -1,5 +1,7 @@
 export type Confianca = 'ALTA' | 'MEDIA' | 'REVISAR';
-export type Fonte = 'chave' | 'chave+canhoto' | 'canhoto' | 'ordem_coleta' | 'claude' | 'manual' | 'nenhuma';
+/** Fontes de IA: claude, gpt, gemini, deepseek, openrouter, ia (outro provedor). */
+export type FonteIA = 'claude' | 'gpt' | 'gemini' | 'deepseek' | 'openrouter' | 'ia';
+export type Fonte = 'chave' | 'chave+canhoto' | 'canhoto' | 'ordem_coleta' | 'claude' | 'gpt' | 'gemini' | 'deepseek' | 'openrouter' | 'ia' | 'manual' | 'nenhuma';
 export type TipoDocumento = 'dacte' | 'ordem_coleta' | 'canhoto' | 'outro';
 
 export interface ChaveEncontrada {

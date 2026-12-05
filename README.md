@@ -6,7 +6,10 @@ documentos de transporte — **DACTE/CT-e com canhoto de NF-e** e **ordens de co
 as imagens renomeadas e uma **planilha de conferência**.
 
 - **OCR local primeiro** (Tesseract, gratuito e 100% offline — os dados de idioma vão dentro do `.exe`).
-- **Claude (API da Anthropic) só como reserva**, para as imagens que o OCR não conseguiu validar.
+- **IA só como reserva** (Claude, GPT, Gemini, DeepSeek, OpenRouter ou outra API compatível com OpenAI), para as imagens que o OCR não conseguiu validar.
+- **Tema claro/escuro** (botão no topo; segue o Windows em "Sistema").
+- **Atualização automática**: o app avisa quando há versão nova nas Releases, pergunta se quer baixar e instala com um clique.
+- **Zoom na imagem original** na tela de revisão (roda do mouse, arrastar, 100%, girar).
 - A chave de 44 dígitos da NF-e é validada pelo **dígito verificador (módulo 11)**: quando há dúvida, a imagem
   vai para **REVISAR** — o app nunca "chuta" um número.
 
@@ -67,21 +70,37 @@ Várias notas → usa **só a primeira** e registra as demais em `outras_notas`.
 **Confiança:** ALTA = chave com DV válido (ou chave + canhoto iguais); MÉDIA = fonte sem DV (ordem de coleta,
 só canhoto); REVISAR = nada legível, fontes divergentes ou chave corrigida sem confirmação.
 
-## Configurar a chave da API (Claude)
+## Configurar a IA (opcional)
 
-O Claude é opcional: sem chave (ou sem internet) o app funciona só com o OCR local.
+Sem chave (ou sem internet) o app funciona só com o OCR local.
 
-1. Crie uma chave em <https://console.anthropic.com> (menu **API Keys**).
-2. No app, abra **⚙ Configurações**, cole a chave em **Chave da API Anthropic** e clique em **Salvar**.
-3. Escolha o modelo: **Claude Sonnet 5.5** (padrão), **Haiku 5.5** (mais barato) ou **Opus 5.5** (scans muito ruins).
-4. Ajuste o **limite de imagens por lote** (trava de custo) e as **requisições simultâneas**.
+1. Abra **⚙ Configurações** e escolha o **Provedor de IA**:
+   | Provedor | Onde criar a chave | Modelo padrão |
+   |---|---|---|
+   | Claude (Anthropic) | console.anthropic.com → API Keys | `claude-sonnet-5-5` (também Haiku/Opus) |
+   | GPT (OpenAI) | platform.openai.com → API keys | `gpt-5-mini` |
+   | Gemini (Google) | aistudio.google.com → Get API key | `gemini-2.5-flash` |
+   | DeepSeek | platform.deepseek.com → API keys | `deepseek-chat` (use um modelo com visão) |
+   | OpenRouter | openrouter.ai → Keys | `openai/gpt-5-mini` (qualquer modelo com visão) |
+   | Outro (compatível com OpenAI) | site do provedor (Groq, Mistral, Ollama…) | informe a URL base e o modelo |
+2. Cole a chave e clique em **Salvar**. Cada provedor guarda a sua chave e o seu modelo.
+3. Ajuste o **limite de imagens por lote** (trava de custo) e as **requisições simultâneas**.
+   O custo estimado em US$ só é calculado para o Claude.
 
 A chave é guardada **criptografada** pelo sistema (DPAPI do Windows via `safeStorage` do Electron), nunca em
 texto puro e nunca em log. As configurações ficam em `%APPDATA%\Renomeador de NFs\config.json`
 (mesmo no modo portable, para não depender da pasta onde o `.exe` está).
 
-> **Privacidade:** as imagens contêm dados pessoais. Com o Claude ativado, **somente** as imagens que o OCR não
-> resolveu são enviadas à API da Anthropic (recortadas e reduzidas). O app não tem telemetria.
+> **Privacidade:** as imagens contêm dados pessoais. Com a IA ativada, **somente** as imagens que o OCR não
+> resolveu são enviadas à API do provedor escolhido (recortadas e reduzidas). O app não tem telemetria; a única
+> outra conexão é a consulta de atualizações às Releases do GitHub (pode ser desligada nas Configurações).
+
+## Atualizações
+
+Ao abrir, o app consulta a última Release. Se houver versão nova, aparece um aviso no topo: **Baixar** →
+**Instalar e reiniciar**. O `.exe` é baixado, conferido (tamanho, hash SHA-256 da Release e assinatura `MZ`),
+trocado no lugar do atual e o app reabre já atualizado, mostrando a mensagem *"Atualização instalada"*.
+Também dá para verificar manualmente em **⚙ Configurações → Atualizações → Verificar agora**.
 
 ## Gerar uma nova versão do `.exe`
 
@@ -110,7 +129,7 @@ Estrutura:
 
 ```
 src/core      lógica pura e testável (chave, DV, extração, confiança, nomeação)
-src/main      processo principal: zips, pré-processamento (sharp), OCR (tesseract.js), Claude, saída, checkpoint
+src/main      processo principal: zips, pré-processamento (sharp), OCR (tesseract.js), IA (vários provedores), atualização, saída, checkpoint
 src/preload   ponte segura (contextBridge)
 src/renderer  interface (HTML/CSS/TS)
 resources/tessdata   por.traineddata.gz e eng.traineddata.gz (OCR offline)
