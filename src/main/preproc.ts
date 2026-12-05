@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 import sharp from 'sharp';
 
 sharp.cache(false);
@@ -211,4 +212,20 @@ export async function imagemParaClaude(caminho: string): Promise<Buffer> {
 export async function miniatura(caminho: string, tamanho: number): Promise<string> {
   const b = await sharp(caminho, { failOn: 'none' }).rotate().resize({ width: tamanho, height: tamanho, fit: 'inside' }).jpeg({ quality: 75 }).toBuffer();
   return `data:image/jpeg;base64,${b.toString('base64')}`;
+}
+
+/** Imagem original em qualidade total para o visualizador (JPEG/PNG/WEBP sem recompressão; TIFF/BMP → PNG sem perdas). */
+export async function imagemOriginal(caminho: string): Promise<{ url: string; largura: number; altura: number }> {
+  const meta = await sharp(caminho, { failOn: 'none' }).metadata();
+  const orientado = (meta.orientation ?? 1) >= 5;
+  const largura = (orientado ? meta.height : meta.width) ?? 0;
+  const altura = (orientado ? meta.width : meta.height) ?? 0;
+  const diretos: Record<string, string> = { jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp' };
+  const mime = diretos[meta.format ?? ''];
+  if (mime) {
+    const b = await fs.promises.readFile(caminho);
+    return { url: `data:${mime};base64,${b.toString('base64')}`, largura, altura };
+  }
+  const b = await sharp(caminho, { failOn: 'none' }).rotate().png({ compressionLevel: 3 }).toBuffer();
+  return { url: `data:image/png;base64,${b.toString('base64')}`, largura, altura };
 }

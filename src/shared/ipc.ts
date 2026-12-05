@@ -1,11 +1,17 @@
 import type { LeituraOCR, Resultado } from '../core/tipos';
+import type { ProvedorIA } from './provedores';
 
-export type ModeloClaude = 'claude-sonnet-5-5' | 'claude-haiku-5-5' | 'claude-opus-5-5';
+export type { ProvedorIA } from './provedores';
 
 export interface Config {
+  /** Usar IA (provedor escolhido) quando o OCR local não validar. */
   usarClaude: boolean;
-  modelo: ModeloClaude;
-  /** Máximo de imagens enviadas ao Claude por lote (trava de custo). */
+  provedor: ProvedorIA;
+  /** Modelo do provedor escolhido. */
+  modelo: string;
+  /** URL base da API para o provedor "personalizado" (compatível com OpenAI). */
+  urlPersonalizada: string;
+  /** Máximo de imagens enviadas à IA por lote (trava de custo). */
   limiteClaude: number;
   concorrenciaClaude: number;
   /** Também enviar ao Claude resultados de confiança MÉDIA (ordens de coleta / só canhoto). */
@@ -15,10 +21,17 @@ export interface Config {
   incluirRevisar: boolean;
   zipPorEntrada: boolean;
   gerarCsv: boolean;
+  verificarAtualizacoes: boolean;
 }
 
 export interface ConfigTela extends Config {
+  /** Há chave salva para o provedor escolhido. */
   temChave: boolean;
+  /** Provedores com chave salva. */
+  chavesSalvas: ProvedorIA[];
+  /** Modelo salvo por provedor. */
+  modelos: Partial<Record<ProvedorIA, string>>;
+  versao: string;
   criptografiaDisponivel: boolean;
   pastaConfig: string;
 }
@@ -84,6 +97,22 @@ export interface Retomada {
   pendentes: number;
 }
 
+export interface ImagemOriginal {
+  url: string;
+  largura: number;
+  altura: number;
+}
+
+export type EstadoAtualizacao =
+  | { estado: 'nenhuma' }
+  | { estado: 'verificando' }
+  | { estado: 'disponivel'; versao: string; notas: string; tamanho: number; pagina: string }
+  | { estado: 'baixando'; versao: string; baixado: number; total: number }
+  | { estado: 'baixada'; versao: string; podeInstalar: boolean }
+  | { estado: 'instalando'; versao: string }
+  | { estado: 'erro'; mensagem: string }
+  | { estado: 'atualizado'; versao: string };
+
 export interface Api {
   selecionar(tipo: 'zips' | 'imagens' | 'pasta'): Promise<string[]>;
   caminhoDoArquivo(f: File): string;
@@ -93,6 +122,11 @@ export interface Api {
   obterConfig(): Promise<ConfigTela>;
   salvarConfig(c: Config, chave?: string | null): Promise<ConfigTela>;
   miniatura(id: number, tamanho: number): Promise<string | null>;
+  imagemOriginal(id: number): Promise<ImagemOriginal | null>;
+  verificarAtualizacao(manual: boolean): Promise<EstadoAtualizacao>;
+  baixarAtualizacao(): Promise<void>;
+  instalarAtualizacao(): Promise<void>;
+  aoAtualizacao(cb: (e: EstadoAtualizacao) => void): void;
   aplicarEdicoes(edicoes: { id: number; numero: string }[]): Promise<Conclusao>;
   abrirPasta(caminho: string): Promise<void>;
   salvarComo(caminho: string): Promise<string | null>;

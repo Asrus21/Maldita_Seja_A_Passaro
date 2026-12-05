@@ -1,6 +1,5 @@
 import Anthropic from '@anthropic-ai/sdk';
 import type { RespostaClaude } from '../core/tipos';
-import type { ModeloClaude } from '../shared/ipc';
 
 export const PROMPT_SISTEMA = `Você extrai dados de documentos de transporte brasileiros escaneados (DACTE/CT-e com canhoto de NF-e, e ordens de coleta).
 Objetivo: achar o NÚMERO DA NOTA FISCAL (NF-e).
@@ -14,19 +13,21 @@ Responda APENAS com JSON:
 {"tipo":"dacte|ordem_coleta|canhoto|outro","chave_nfe":"44 dígitos ou null","numero_canhoto":"string ou null","serie":"string ou null","numero_ordem_coleta_nf":"string ou null","outras_notas":["..."],"legibilidade":"boa|media|ruim","observacoes":"curto"}`;
 
 /** Preço por milhão de tokens (US$): entrada, saída. */
-export const PRECOS: Record<ModeloClaude, [number, number]> = {
+export const PRECOS: Record<string, [number, number]> = {
   'claude-sonnet-5-5': [2, 10],
   'claude-haiku-5-5': [0.1, 0.5],
   'claude-opus-5-5': [4, 20],
 };
 
 /** Estimativa por imagem (~2.500 tokens de imagem + ~700 de prompt; ~1.000 de saída com raciocínio). */
-export function custoEstimadoPorImagem(m: ModeloClaude): number {
-  const [i, o] = PRECOS[m];
+export function custoEstimadoPorImagem(m: string): number | null {
+  const p = PRECOS[m];
+  if (!p) return null;
+  const [i, o] = p;
   return (3200 * i + 1000 * o) / 1e6;
 }
 
-const SCHEMA = {
+export const SCHEMA_RESPOSTA = {
   type: 'object',
   additionalProperties: false,
   required: ['tipo', 'chave_nfe', 'numero_canhoto', 'serie', 'numero_ordem_coleta_nf', 'outras_notas', 'legibilidade', 'observacoes'],
@@ -60,7 +61,7 @@ export interface LeituraClaude {
 export class LeitorClaude {
   private client: Anthropic;
 
-  constructor(apiKey: string, private readonly modelo: ModeloClaude) {
+  constructor(apiKey: string, private readonly modelo: string) {
     // O SDK já repete 408/409/429/5xx com backoff exponencial.
     this.client = new Anthropic({ apiKey, maxRetries: 4, timeout: 120_000 });
   }
@@ -70,7 +71,7 @@ export class LeitorClaude {
       model: this.modelo,
       max_tokens: 4000,
       system: PROMPT_SISTEMA,
-      output_config: { effort: 'medium' as const, format: { type: 'json_schema' as const, schema: SCHEMA } },
+      output_config: { effort: 'medium' as const, format: { type: 'json_schema' as const, schema: SCHEMA_RESPOSTA } },
       messages: [
         {
           role: 'user' as const,
@@ -87,7 +88,9 @@ export class LeitorClaude {
       msg =
         this.modelo === 'claude-haiku-5-5'
           ? await this.client.messages.create(params, { signal })
-          : await this.client.beta.messages.create({ ...params, betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' }, { signal });
+          : /^claude-(sonnet|opus)-5-5/.test(this.modelo)
+            ? await this.client.beta.messages.create({ ...params, betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' }, { signal })
+            : await this.client.messages.create(params, { signal });
     } catch (e) {
       if (e instanceof Anthropic.AuthenticationError || e instanceof Anthropic.PermissionDeniedError) throw new ErroClaude('Chave da API inválida ou sem permissão.', 'chave');
       if (e instanceof Anthropic.APIUserAbortError) throw new ErroClaude('cancelado', 'outro');
@@ -96,7 +99,7 @@ export class LeitorClaude {
       if (e instanceof Anthropic.APIError) throw new ErroClaude(`Erro da API (${e.status ?? '?'})`, 'outro');
       throw new ErroClaude((e as Error).message, 'outro');
     }
-    const [pi, po] = PRECOS[this.modelo];
+    const [pi, po] = PRECOS[this.modelo] ?? [0, 0];
     const u = msg.usage;
     const custo = ((u.input_tokens + (u.cache_creation_input_tokens ?? 0)) * pi + u.output_tokens * po) / 1e6;
     if (msg.stop_reason === 'refusal') throw new ErroClaude('O Claude recusou a leitura desta imagem.', 'outro');

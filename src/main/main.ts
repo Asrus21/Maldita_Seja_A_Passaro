@@ -1,10 +1,11 @@
-import { app, BrowserWindow, dialog, ipcMain, Menu, session, shell } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, session, shell } from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
-import type { Config, Conclusao } from '../shared/ipc';
+import type { Config, Conclusao, EstadoAtualizacao } from '../shared/ipc';
+import { Atualizador } from './atualizacao';
 import { configTela, obterChaveApi, obterConfig, salvarConfig } from './config';
 import { analisar } from './entrada';
-import { miniatura } from './preproc';
+import { imagemOriginal, miniatura } from './preproc';
 import { Processador } from './processador';
 
 // Em modo portable, a pasta de dados fica em %APPDATA%\Renomeador de NFs (padrão do Electron).
@@ -15,6 +16,7 @@ const tessdata = () => (app.isPackaged ? path.join(process.resourcesPath, 'tessd
 
 let janela: BrowserWindow | null = null;
 let ultimaConclusao: Conclusao | null = null;
+const atualizador = new Atualizador((e: EstadoAtualizacao) => janela?.webContents.send('atualizacao', e));
 
 function limparTemporarios(manter: string | null) {
   try {
@@ -64,7 +66,7 @@ function criarJanela() {
     minWidth: 900,
     minHeight: 600,
     title: 'Renomeador de NFs',
-    backgroundColor: '#f4f6f9',
+    backgroundColor: nativeTheme.shouldUseDarkColors ? '#14181f' : '#f4f6f9',
     webPreferences: {
       preload: path.join(__dirname, '..', 'preload', 'preload.js'),
       contextIsolation: true,
@@ -129,6 +131,28 @@ function registrarIpc(proc: Processador) {
       return null;
     }
   });
+  ipcMain.handle('imagemOriginal', async (_e, id: number) => {
+    const p = proc.caminhoDe(id);
+    if (!p) return null;
+    try {
+      return await imagemOriginal(p);
+    } catch {
+      return null;
+    }
+  });
+  ipcMain.handle('verificarAtualizacao', (_e, manual: boolean) => {
+    const atual = atualizador.atual();
+    // Verificação automática: só com a opção ligada; o aviso "atualizado" aparece uma vez.
+    if (!manual && (atual.estado === 'atualizado' || !obterConfig().verificarAtualizacoes)) return atual;
+    return atualizador.verificar(!!manual);
+  });
+  ipcMain.handle('baixarAtualizacao', () => atualizador.baixar());
+  ipcMain.handle('instalarAtualizacao', () => {
+    if (proc.rodando) throw new Error('Aguarde o fim do processamento antes de instalar a atualização.');
+    return atualizador.instalar(() => {
+      if (!proc.lerCheckpoint()) limparTemporarios(null);
+    });
+  });
   ipcMain.handle('aplicarEdicoes', async (_e, edicoes: { id: number; numero: string }[]) => {
     if (proc.rodando) throw new Error('Aguarde o fim do processamento.');
     return (ultimaConclusao = await proc.aplicarEdicoes(edicoes));
@@ -173,6 +197,7 @@ if (args.includes('--ocr-texto')) {
     // Sem conteúdo remoto: bloqueia qualquer requisição de rede vinda da janela.
     session.defaultSession.webRequest.onBeforeRequest((d, cb) => cb({ cancel: !/^(file|devtools|data):/i.test(d.url) }));
     session.defaultSession.setPermissionRequestHandler((_w, _p, cb) => cb(false));
+    atualizador.posInicializacao();
     const proc = criarProcessador();
     const cp = proc.lerCheckpoint();
     limparTemporarios(cp?.dirLote ?? null);

@@ -1,6 +1,6 @@
 import { numeroDaChave, serieDaChave, validarChaveExterna } from './chave';
 import { normalizarNumeroNF } from './extrair';
-import type { ChaveEncontrada, LeituraOCR, RespostaClaude, Resultado, TipoDocumento } from './tipos';
+import type { ChaveEncontrada, FonteIA, LeituraOCR, RespostaClaude, Resultado, TipoDocumento } from './tipos';
 
 function unicos(lista: (string | null | undefined)[], excluir: (string | null)[] = []): string[] {
   const out: string[] = [];
@@ -76,7 +76,7 @@ function tipoClaude(t: string | undefined, padrao: TipoDocumento): TipoDocumento
 }
 
 /** Combina o resultado do OCR com a resposta do Claude, aplicando as mesmas validações. Nunca inventa número. */
-export function combinarComClaude(ocr: LeituraOCR, rOcr: Resultado, c: RespostaClaude): Resultado {
+export function combinarComClaude(ocr: LeituraOCR, rOcr: Resultado, c: RespostaClaude, fonteIA: FonteIA = 'claude', nomeIA = 'Claude'): Resultado {
   const tipo = tipoClaude(c.tipo, rOcr.tipo);
   const r = vazio(tipo);
   const chaveC: ChaveEncontrada | null = validarChaveExterna(c.chave_nfe);
@@ -86,8 +86,8 @@ export function combinarComClaude(ocr: LeituraOCR, rOcr: Resultado, c: RespostaC
   const ruim = (c.legibilidade ?? '').toLowerCase() === 'ruim';
   const outrasC = (c.outras_notas ?? []).map((x) => normalizarNumeroNF(x));
   r.numeroCanhoto = canhC ?? canhO;
-  if (c.observacoes) r.observacoes.push(`Claude: ${String(c.observacoes).slice(0, 160)}`);
-  if (c.chave_nfe && !chaveC) r.observacoes.push('chave devolvida pelo Claude não validou pelo DV');
+  if (c.observacoes) r.observacoes.push(`${nomeIA}: ${String(c.observacoes).slice(0, 160)}`);
+  if (c.chave_nfe && !chaveC) r.observacoes.push(`chave devolvida pela IA (${nomeIA}) não validou pelo DV`);
 
   const chave = chaveC ?? chaveO;
   if (chave) {
@@ -98,7 +98,7 @@ export function combinarComClaude(ocr: LeituraOCR, rOcr: Resultado, c: RespostaC
       const nO = numeroDaChave(chaveO.chave);
       if (nO !== n) {
         r.confianca = 'REVISAR'; r.fonte = 'nenhuma';
-        r.observacoes.push(`divergência: OCR leu chave da NF ${nO}, Claude leu ${n}`);
+        r.observacoes.push(`divergência: OCR leu chave da NF ${nO}, ${nomeIA} leu ${n}`);
         return r;
       }
     }
@@ -108,7 +108,7 @@ export function combinarComClaude(ocr: LeituraOCR, rOcr: Resultado, c: RespostaC
     const canhotoDiverge = canhotos.length > 0 && !canhotoConfere;
     const corrigida = (chaveC ?? chaveO)!.corrigida && !confirmadaPorOutraLeitura;
     r.numero = n;
-    r.fonte = chaveC ? (canhotoConfere ? 'chave+canhoto' : 'claude') : canhotoConfere ? 'chave+canhoto' : 'chave';
+    r.fonte = chaveC ? (canhotoConfere ? 'chave+canhoto' : fonteIA) : canhotoConfere ? 'chave+canhoto' : 'chave';
     if (canhotoConfere) r.confianca = 'ALTA';
     else if (canhotoDiverge) {
       if (corrigida) { r.numero = null; r.fonte = 'nenhuma'; }
@@ -118,7 +118,7 @@ export function combinarComClaude(ocr: LeituraOCR, rOcr: Resultado, c: RespostaC
       r.numero = null; r.fonte = 'nenhuma'; r.confianca = 'REVISAR';
       r.observacoes.push(`chave corrigida sugere NF ${n}, sem confirmação`);
     } else r.confianca = 'ALTA';
-    if (chaveC?.corrigida) r.observacoes.push('chave do Claude completada/corrigida pelo DV');
+    if (chaveC?.corrigida) r.observacoes.push(`chave do ${nomeIA} completada/corrigida pelo DV`);
     return r;
   }
 
@@ -132,24 +132,24 @@ export function combinarComClaude(ocr: LeituraOCR, rOcr: Resultado, c: RespostaC
   for (const cand of candidatos) {
     if (!cand.n && !cand.o) continue;
     if (cand.n && cand.o && cand.n !== cand.o) {
-      r.observacoes.push(`divergência: OCR leu ${cand.o}, Claude leu ${cand.n}`);
+      r.observacoes.push(`divergência: OCR leu ${cand.o}, ${nomeIA} leu ${cand.n}`);
       return r;
     }
     const n = (cand.n ?? cand.o)!;
     if (!cand.n && cand.o) {
       // Claude não confirmou o número que o OCR achou.
       r.numero = n; r.fonte = cand.fonte; r.confianca = rOcr.confianca === 'MEDIA' ? 'MEDIA' : 'REVISAR';
-      r.observacoes.push('Claude não confirmou o número do OCR');
+      r.observacoes.push(`${nomeIA} não confirmou o número do OCR`);
     } else {
-      r.numero = n; r.fonte = cand.o ? cand.fonte : 'claude';
+      r.numero = n; r.fonte = cand.o ? cand.fonte : fonteIA;
       r.confianca = ruim && !cand.o ? 'REVISAR' : 'MEDIA';
-      if (cand.o) r.observacoes.push('confirmado pelo Claude');
-      if (ruim && !cand.o) { r.numero = null; r.fonte = 'nenhuma'; r.observacoes.push(`Claude leu ${n} com legibilidade ruim`); }
+      if (cand.o) r.observacoes.push(`confirmado pelo ${nomeIA}`);
+      if (ruim && !cand.o) { r.numero = null; r.fonte = 'nenhuma'; r.observacoes.push(`${nomeIA} leu ${n} com legibilidade ruim`); }
     }
     if (cand.fonte === 'canhoto') r.serie = (c.serie ?? ocr.canhoto?.serie ?? null)?.toString().replace(/\D/g, '').padStart(3, '0') || null;
     r.outrasNotas = unicos([...(ocr.ordemColeta?.outras ?? []), ...outrasC], [r.numero]);
     return r;
   }
-  r.observacoes.push('nenhum número identificado (OCR + Claude)');
+  r.observacoes.push(`nenhum número identificado (OCR + ${nomeIA})`);
   return r;
 }
